@@ -1,0 +1,4652 @@
+openapi: 3.0.0
+info:
+  title: 'Gold Shop Management System API'
+  description: 'Gold Shop Management System Backend APIs: Phase 0 Core Foundation (Auth, Multi-Tenant Shop/Branch, RBAC, Operating Context, Audit Logging), Phase 1 Inventory Lifecycle (Scrap, Workshop, Wastage Approval, Transfers, Consignment, Reconciliation), Phase 2 Sales & Idempotency (Atomic Multi-Item Sales, Canonical Idempotency, Minimal Location Treasuries), Phase 3 Merchant Ledger & Daily Closing (Dual-Unit Integer Double-Entry Ledger, HALF_UP Gold-to-Money Settlements, Linked Payments, Reversal Guards, Consignment Sale Payables, and Immutable Business Period Closing), Phase 4 Offline POS Gold Sales Synchronization & Transactional Receipt Outbox, and Phase 5 Disaster Recovery & Cross-Source Reconciliation.'
+  version: 1.0.0
+servers:
+  -
+    url: /api
+    description: 'API Base URL'
+paths:
+  /v1/admin/recovery/durable-store/verify:
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Verify SQLite WAL durable operation store health (PRAGMA integrity_check + row SHA-256/HMAC checksums) (Super Admin only)'
+      operationId: 74e57ea9ce9e8d2fbec7fc80590549ed
+      parameters:
+        -
+          name: shop_id
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Durable store verification report'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/backups':
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'List verified tenant-scoped backup snapshots for a target shop (Super Admin only)'
+      operationId: 822049981559dc312d92b09b05f20e42
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Shop backup manifests list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop not found'
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Capture a non-locking consistent tenant-scoped snapshot backup for a target shop (Super Admin only)'
+      operationId: ebadc7360f61bca4d18a6ad8b1ff9ece
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                snapshot_id:
+                  type: string
+                  nullable: true
+                  maxLength: 100
+              type: object
+      responses:
+        '201':
+          description: 'Tenant backup snapshot created'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop not found'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/runs':
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'List disaster recovery runs for a target shop (Super Admin only)'
+      operationId: 78bf1470aac2270abde5c36bf6f81776
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: verdict
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - matched
+              - discrepancies_detected
+              - unverifiable
+      responses:
+        '200':
+          description: 'Recovery runs list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop not found'
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Initiate a checkpointed cross-source disaster recovery run for a target shop (Super Admin only)'
+      operationId: a8136defffcea93316e945d79cde4364
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                backup_snapshot_id:
+                  type: string
+                  nullable: true
+                  maxLength: 128
+                run_key:
+                  type: string
+                  nullable: true
+                  maxLength: 128
+              type: object
+      responses:
+        '201':
+          description: 'Recovery run executed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop not found'
+        '409':
+          description: 'Recovery run already in progress for target shop'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/runs/{recoveryRun}':
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Show recovery run steps and discrepancies for a target shop (Super Admin only)'
+      operationId: a2dee904d45160adbba6cfe0de7e1e57
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: recoveryRun
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Recovery run details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/runs/{recoveryRun}/resume':
+    post:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Resume an interrupted, failed, or expired-lease recovery run for a target shop (Super Admin only)'
+      operationId: 31da914fe843b4150eb02faf26a47ce0
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: recoveryRun
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Recovery run resumed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Not found'
+        '409':
+          description: 'Recovery run actively leased'
+        '422':
+          description: 'Recovery run type cannot be resumed through cross-source recovery'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/reconcile':
+    post:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Run 3-way cross-source reconciliation report for a target shop (Super Admin only)'
+      operationId: 798f2fcece76377a871169392c72eddd
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                recovery_run_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+              type: object
+      responses:
+        '200':
+          description: '3-way reconciliation report'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop or recovery run not found'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/discrepancies':
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'List recovery discrepancies for a target shop (Super Admin only)'
+      operationId: 00326e9c4e205b1d375f3d4b96d895d7
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - missing
+              - duplicated
+              - conflicting
+              - unverifiable
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - manual_review_required
+              - reviewed_acknowledged
+              - resolved
+        -
+          name: recovery_run_id
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Discrepancies list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Shop not found'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/recovery/discrepancies/{recoveryDiscrepancy}':
+    get:
+      tags:
+        - 'Platform Admin - Disaster Recovery'
+      summary: 'Show recovery discrepancy details for a target shop (Super Admin only)'
+      operationId: 4288805b0ada7fca331f888e34b25118
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: recoveryDiscrepancy
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Discrepancy details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (Super Admin only)'
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/admin/shops:
+    get:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'List all shops (Super Admin only)'
+      operationId: 97de14669ab033bf0ce3640c7a1d289c
+      responses:
+        '200':
+          description: 'Paginated shop list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'Create a new shop (branched or branchless)'
+      operationId: 3c2fe288bb666c2c105011964c4f59f2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - code
+                - name
+                - has_branches
+              properties:
+                code:
+                  type: string
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 150
+                slug:
+                  type: string
+                  maxLength: 120
+                has_branches:
+                  type: boolean
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - suspended
+                    - inactive
+                currency_code:
+                  type: string
+                  maxLength: 3
+                  minLength: 3
+                timezone:
+                  type: string
+                  maxLength: 64
+                settings:
+                  properties:
+                    default_karat:
+                      type: integer
+                      maximum: 24
+                      minimum: 14
+                    allowed_wastage_mg:
+                      type: integer
+                      minimum: 0
+                    wastage_limit_mode:
+                      type: string
+                      enum:
+                        - fixed_mg
+                        - per_gram_mg
+                    require_owner_approval_above_wastage:
+                      type: boolean
+                    allow_sale_on_closed_day:
+                      type: boolean
+                    auto_open_next_period_on_close:
+                      type: boolean
+                    receipt_delivery_enabled:
+                      type: boolean
+                    extra_settings:
+                      type: object
+                      nullable: true
+                  type: object
+                owner:
+                  properties:
+                    name:
+                      type: string
+                      maxLength: 255
+                    email:
+                      type: string
+                      format: email
+                      maxLength: 255
+                    phone:
+                      type: string
+                      nullable: true
+                      maxLength: 32
+                    employee_code:
+                      type: string
+                      maxLength: 64
+                    password:
+                      type: string
+                      minLength: 8
+                  type: object
+                initial_branch:
+                  description: 'Allowed only when has_branches is true.'
+                  properties:
+                    code:
+                      type: string
+                      maxLength: 64
+                    name:
+                      type: string
+                      maxLength: 150
+                    phone:
+                      type: string
+                      nullable: true
+                      maxLength: 32
+                    address:
+                      type: string
+                      nullable: true
+                      maxLength: 255
+                    is_main:
+                      type: boolean
+                  type: object
+              type: object
+      responses:
+        '201':
+          description: 'Shop created'
+        '403':
+          description: Forbidden
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}':
+    get:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'Get shop details (Super Admin only)'
+      operationId: f6f6a254da645be91eb08acf31bbf0f9
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Shop details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'Update shop configuration (Super Admin only)'
+      operationId: d118f807c0cf00fe7f50d0f5cf136e49
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  type: string
+                  maxLength: 150
+                has_branches:
+                  type: boolean
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - suspended
+                    - inactive
+                currency_code:
+                  type: string
+                  maxLength: 3
+                  minLength: 3
+                timezone:
+                  type: string
+                  maxLength: 64
+                settings:
+                  properties:
+                    default_karat:
+                      type: integer
+                      maximum: 24
+                      minimum: 14
+                    allowed_wastage_mg:
+                      type: integer
+                      minimum: 0
+                    wastage_limit_mode:
+                      type: string
+                      enum:
+                        - fixed_mg
+                        - per_gram_mg
+                    require_owner_approval_above_wastage:
+                      type: boolean
+                    allow_sale_on_closed_day:
+                      type: boolean
+                    auto_open_next_period_on_close:
+                      type: boolean
+                    receipt_delivery_enabled:
+                      type: boolean
+                    extra_settings:
+                      type: object
+                      nullable: true
+                  type: object
+              type: object
+      responses:
+        '200':
+          description: 'Shop updated'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+        '422':
+          description: 'Business rule or validation failure'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/transfer-ownership':
+    post:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'Transfer shop ownership to an employee of that shop'
+      operationId: 81ae3cce7ba41212e349c18e24ce4361
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - owner_user_id
+              properties:
+                owner_user_id:
+                  type: integer
+                  minimum: 1
+              type: object
+      responses:
+        '200':
+          description: 'Ownership transferred'
+        '403':
+          description: 'Cross-tenant or unauthorized'
+        '404':
+          description: 'Shop not found'
+        '422':
+          description: 'Inactive target user or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/admin/shops/{shop}/employees':
+    post:
+      tags:
+        - 'Platform Admin - Shops'
+      summary: 'Assign/create an employee inside a target shop (Super Admin onboarding)'
+      operationId: e7b85f1bae1786cbabdb5d9314fb634e
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - name
+                - email
+                - password
+                - roles
+              properties:
+                employee_code:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 255
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                password:
+                  type: string
+                  minLength: 8
+                is_active:
+                  type: boolean
+                all_branches_access:
+                  type: boolean
+                roles:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                branches:
+                  type: array
+                  items:
+                    required:
+                      - branch_id
+                    properties:
+                      branch_id:
+                        type: integer
+                      is_default:
+                        type: boolean
+                      is_active:
+                        type: boolean
+                    type: object
+              type: object
+      responses:
+        '201':
+          description: 'Employee assigned to shop'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Shop not found'
+        '422':
+          description: 'Validation error or invalid branch assignment'
+      security:
+        -
+          sanctum: []
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: 'Authenticate user and issue Sanctum Bearer token'
+      operationId: 985cd5203e2d0a820e113f2f4fdb2847
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: owner.a@goldshop.local
+                password:
+                  type: string
+                  example: Password123!
+                device_name:
+                  type: string
+                  example: pos-terminal-1
+              type: object
+      responses:
+        '200':
+          description: 'Authenticated successfully'
+        '401':
+          description: 'Invalid credentials'
+        '403':
+          description: 'Inactive user or shop'
+        '429':
+          description: 'Too many login attempts'
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: 'Revoke current Sanctum token'
+      operationId: a05022a34eef599e04fb0a5254375b84
+      responses:
+        '200':
+          description: 'Logged out successfully'
+        '401':
+          description: Unauthenticated
+      security:
+        -
+          sanctum: []
+  /auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: 'Get authenticated user profile, roles, permissions, and resolved operating context'
+      operationId: e339e0e74860c0647fd1d41bbbbc13b2
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Profile retrieved'
+        '401':
+          description: Unauthenticated
+      security:
+        -
+          sanctum: []
+  /auth/forgot-password:
+    post:
+      tags:
+        - Authentication
+      summary: 'Request password reset link'
+      operationId: 3fa909bd1644377d7ebba46717f93f4c
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+              type: object
+      responses:
+        '200':
+          description: 'Reset link processed'
+        '429':
+          description: 'Rate limit exceeded'
+  /auth/reset-password:
+    post:
+      tags:
+        - Authentication
+      summary: 'Reset password using reset token'
+      operationId: b3f72751f247808edd4f07ef5e9dba97
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - token
+                - email
+                - password
+                - password_confirmation
+              properties:
+                token:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                password_confirmation:
+                  type: string
+              type: object
+      responses:
+        '200':
+          description: 'Password reset successful'
+        '422':
+          description: 'Invalid token or validation error'
+  /v1/inventory/transfers:
+    get:
+      tags:
+        - 'Inventory - Transfers'
+      summary: 'List inter-branch transfers involving authorized branches'
+      operationId: befa47e0e415142a2daf75bdd8dafb5e
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Transfer list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Inventory - Transfers'
+      summary: 'Create and dispatch an inter-branch transfer from active branch (idempotent)'
+      operationId: b1e185edba501fb87b5a3fe955fdfeb3
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole active branch; inter-branch transfers are not supported for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - transfer_number
+                - to_branch_id
+                - item_ids
+              properties:
+                transfer_number:
+                  type: string
+                  example: TRN-001
+                  maxLength: 64
+                to_branch_id:
+                  type: integer
+                  example: 2
+                  minimum: 1
+                item_ids:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  minItems: 1
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Transfer dispatched or replayed'
+        '403':
+          description: 'Forbidden or invalid operating/destination branch'
+        '409':
+          description: 'Idempotency conflict or duplicate transfer number'
+        '422':
+          description: 'Invalid item state, branchless shop, missing branch context/Idempotency-Key, or validation failure'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/transfers/{branchTransfer}':
+    get:
+      tags:
+        - 'Inventory - Transfers'
+      summary: 'Show transfer details including items and partial receipts'
+      operationId: 11346bcabe6c1d9805e6204379a2a9f3
+      parameters:
+        -
+          name: branchTransfer
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Transfer details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/transfers/{branchTransfer}/accept':
+    post:
+      tags:
+        - 'Inventory - Transfers'
+      summary: 'Accept all or selected items of a branch transfer at destination branch (idempotent)'
+      operationId: 7617c90832bf358042f02202533e14b6
+      parameters:
+        -
+          name: branchTransfer
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch context header; when supplied, must match the transfer destination branch.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - receipt_number
+                - item_ids
+              properties:
+                receipt_number:
+                  type: string
+                  example: TR-001
+                  maxLength: 64
+                item_ids:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  minItems: 1
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Transfer items accepted or replayed'
+        '403':
+          description: 'Forbidden for source, inactive, or unrelated branch'
+        '404':
+          description: 'Branch transfer not found'
+        '409':
+          description: 'Item already accepted, transfer cancelled, lineage mismatch, or idempotency conflict'
+        '422':
+          description: 'Item not in transfer, missing Idempotency-Key, or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/transfers/{branchTransfer}/cancel':
+    post:
+      tags:
+        - 'Inventory - Transfers'
+      summary: 'Cancel an unaccepted transfer and return items to source branch (idempotent)'
+      operationId: 1633caedd5305c21ff7bc80d60487e33
+      parameters:
+        -
+          name: branchTransfer
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch context header; when supplied, must match the transfer source branch.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Transfer cancelled or replayed'
+        '403':
+          description: 'Forbidden or invalid operating branch'
+        '404':
+          description: 'Branch transfer not found'
+        '409':
+          description: 'Transfer already partially accepted, finalized, lineage mismatch, or idempotency conflict'
+        '422':
+          description: 'Validation error or missing Idempotency-Key'
+      security:
+        -
+          sanctum: []
+  /v1/inventory/consignments:
+    get:
+      tags:
+        - 'Inventory - Consignment'
+      summary: 'List consignment receipts in authorized branches'
+      operationId: 32c1ee8bce68cb5207d5b24c2d0532d4
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Consignment receipt list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Inventory - Consignment'
+      summary: 'Receive merchant consigned gold items separate from shop-owned totals (idempotent)'
+      operationId: 0adb5afc9e80dd9eac4e4d5da6296c0f
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole active branch; omit for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - receipt_number
+                - merchant_code
+                - merchant_name
+                - items
+              properties:
+                receipt_number:
+                  type: string
+                  example: CON-001
+                  maxLength: 64
+                merchant_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                merchant_code:
+                  type: string
+                  example: MRC-900
+                  maxLength: 64
+                merchant_name:
+                  type: string
+                  example: 'Cairo Bullion Traders'
+                  maxLength: 150
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+                items:
+                  type: array
+                  items:
+                    required:
+                      - code
+                      - name
+                      - karat
+                      - weight_mg
+                    properties:
+                      code:
+                        type: string
+                        example: CON-5G
+                        maxLength: 64
+                      name:
+                        type: string
+                        example: 'Consigned 21k Ring'
+                        maxLength: 150
+                      karat:
+                        type: integer
+                        example: 21
+                        maximum: 24
+                        minimum: 1
+                      weight_mg:
+                        type: integer
+                        example: 5000
+                        maximum: 100000000000
+                        minimum: 1
+                      price_piasters:
+                        type: integer
+                        nullable: true
+                        minimum: 0
+                    type: object
+                  minItems: 1
+              type: object
+      responses:
+        '201':
+          description: 'Consignment receipt recorded or replayed'
+        '403':
+          description: 'Forbidden or inactive/unauthorized branch'
+        '409':
+          description: 'Idempotency conflict or duplicate code/receipt'
+        '422':
+          description: 'Validation error, missing branch context, or missing Idempotency-Key'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/consignments/{consignmentReceipt}':
+    get:
+      tags:
+        - 'Inventory - Consignment'
+      summary: 'Show details for a consignment receipt'
+      operationId: 606456a1b590333e518f63a335e78e2e
+      parameters:
+        -
+          name: consignmentReceipt
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Consignment receipt details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/inventory/items:
+    get:
+      tags:
+        - 'Inventory - Items'
+      summary: 'List gold pieces (shop-owned and consignment) within authorized operating scope'
+      operationId: a73a4a16064aad0befb30d80c4937e0c
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: ownership_type
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Gold item list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/items/{goldItem}':
+    get:
+      tags:
+        - 'Inventory - Items'
+      summary: 'Show details for a single gold piece'
+      operationId: ba9ca6b765b71a0600a2d8934cf10510
+      parameters:
+        -
+          name: goldItem
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Gold item details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/inventory/reconciliation:
+    get:
+      tags:
+        - 'Inventory - Reporting'
+      summary: 'Generate full gold weight and movement reconciliation report for current shop or authorized branches'
+      operationId: 5c3d13443b904811c4e9ef4fab57a52d
+      responses:
+        '200':
+          description: 'Reconciliation report'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/inventory/movements:
+    get:
+      tags:
+        - 'Inventory - Reporting'
+      summary: 'List immutable inventory movement ledger entries within authorized scope'
+      operationId: 17c22a9b1f019a3c45f76510be22cf12
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch filter for shop-wide users; branch-restricted users are automatically constrained to authorized branches.'
+          required: false
+          schema:
+            type: integer
+        -
+          name: movement_type
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: ownership_type
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Movement ledger list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/inventory/scrap-lots:
+    get:
+      tags:
+        - 'Inventory - Scrap'
+      summary: 'List scrap gold lots within authorized operating locations'
+      operationId: 515ef880704a702406527f3f419181c6
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Scrap lot list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Inventory - Scrap'
+      summary: 'Receive scrap gold into current branch or branchless shop (idempotent)'
+      operationId: c2e3f3ba2577b7c37ac661b2025b20ba
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole active branch; omit for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - lot_code
+                - karat
+                - weight_mg
+              properties:
+                lot_code:
+                  type: string
+                  example: SCRAP-20G
+                  maxLength: 64
+                karat:
+                  type: integer
+                  example: 21
+                  maximum: 24
+                  minimum: 1
+                weight_mg:
+                  type: integer
+                  example: 20000
+                  maximum: 100000000000
+                  minimum: 1
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Scrap gold lot created or idempotently replayed'
+        '403':
+          description: 'Forbidden or inactive/unauthorized branch'
+        '409':
+          description: 'Idempotency conflict or duplicate lot code'
+        '422':
+          description: 'Validation error, missing branch context, or missing Idempotency-Key'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/scrap-lots/{scrapGoldLot}':
+    get:
+      tags:
+        - 'Inventory - Scrap'
+      summary: 'Show a single scrap gold lot'
+      operationId: 6c85a8d5dd7f53cc305007906d362be2
+      parameters:
+        -
+          name: scrapGoldLot
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Scrap gold lot details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/inventory/workshop-orders:
+    get:
+      tags:
+        - 'Inventory - Workshop'
+      summary: 'List workshop orders within authorized locations'
+      operationId: 1e30433bdde031a7005509904985adfc
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Workshop orders list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/scrap-lots/{scrapGoldLot}/workshop-orders':
+    post:
+      tags:
+        - 'Inventory - Workshop'
+      summary: 'Dispatch scrap gold weight to a workshop (idempotent)'
+      operationId: f08bc6d69f335a78d2960ea74cc2b655
+      parameters:
+        -
+          name: scrapGoldLot
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole active branch; omit for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - order_number
+                - workshop_name
+                - sent_weight_mg
+              properties:
+                order_number:
+                  type: string
+                  example: WKS-001
+                  maxLength: 64
+                workshop_name:
+                  type: string
+                  example: 'Al-Haramain Workshop'
+                  maxLength: 150
+                sent_weight_mg:
+                  type: integer
+                  example: 20000
+                  maximum: 100000000000
+                  minimum: 1
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Workshop order dispatched or replayed'
+        '403':
+          description: 'Forbidden or invalid operating branch'
+        '404':
+          description: 'Scrap gold lot not found'
+        '409':
+          description: 'Idempotency conflict, lineage mismatch, or duplicate order number'
+        '422':
+          description: 'Insufficient scrap weight, missing Idempotency-Key, or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/workshop-orders/{workshopOrder}':
+    get:
+      tags:
+        - 'Inventory - Workshop'
+      summary: 'Get a single workshop order with receipt, wastage record, and returned pieces'
+      operationId: 1a03ebe67edd0cec7efc00fd62d5fcfd
+      parameters:
+        -
+          name: workshopOrder
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Workshop order details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/workshop-orders/{workshopOrder}/receipts':
+    post:
+      tags:
+        - 'Inventory - Workshop'
+      summary: 'Receive finished pieces from workshop and enforce wastage threshold (idempotent)'
+      operationId: 2eb7beba7e24c5603860c5d9c5cd5e6b
+      parameters:
+        -
+          name: workshopOrder
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch context header; when supplied on a branched shop, must match the workshop order branch.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - receipt_number
+                - items
+              properties:
+                receipt_number:
+                  type: string
+                  example: WR-001
+                  maxLength: 64
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+                items:
+                  type: array
+                  items:
+                    required:
+                      - code
+                      - name
+                      - weight_mg
+                    properties:
+                      code:
+                        type: string
+                        example: P1-12G
+                        maxLength: 64
+                      name:
+                        type: string
+                        example: '21k Necklace'
+                        maxLength: 150
+                      karat:
+                        type: integer
+                        example: 21
+                        maximum: 24
+                        minimum: 1
+                      weight_mg:
+                        type: integer
+                        example: 12000
+                        maximum: 100000000000
+                        minimum: 1
+                      price_piasters:
+                        type: integer
+                        nullable: true
+                        minimum: 0
+                    type: object
+                  minItems: 1
+              type: object
+      responses:
+        '201':
+          description: 'Workshop receipt recorded or replayed'
+        '403':
+          description: 'Forbidden or invalid operating branch'
+        '404':
+          description: 'Workshop order not found'
+        '409':
+          description: 'Order already received, lineage mismatch, insufficient in-workshop weight, or idempotency conflict'
+        '422':
+          description: 'Returned weight exceeds sent weight, karat mismatch, missing Idempotency-Key, or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/inventory/wastages/{wastageRecord}/approve':
+    post:
+      tags:
+        - 'Inventory - Workshop'
+      summary: 'Approve excess workshop wastage (Owner only, concurrency-safe, idempotent)'
+      operationId: 673cf175fbd83f4847ac3aac932c30e2
+      parameters:
+        -
+          name: wastageRecord
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch context header; when supplied on a branched shop, must match the wastage record branch.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Wastage approved and pending pieces activated, or idempotently replayed'
+        '403':
+          description: 'Only authorized approver (Owner) in valid branch context may approve wastage'
+        '404':
+          description: 'Wastage record not found'
+        '409':
+          description: 'Wastage already approved, lineage/state mismatch, or idempotency conflict'
+        '422':
+          description: 'Validation error or missing Idempotency-Key'
+      security:
+        -
+          sanctum: []
+  /v1/periods:
+    get:
+      tags:
+        - 'Business Periods'
+      summary: 'List business periods and daily closing snapshots for the authenticated shop'
+      operationId: be0b630af4fe5da372ff21943800660f
+      responses:
+        '200':
+          description: 'Business periods list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Business Periods'
+      summary: 'Open a new business period (requires no currently open period, idempotent)'
+      operationId: 69ef5a26e651fb1c5777737d5389983b
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                business_date:
+                  type: string
+                  format: date
+                  example: '2026-12-07'
+                  nullable: true
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Business period opened or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'An open business period already exists or idempotency conflict'
+        '422':
+          description: 'Invalid business date or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/periods/{businessPeriod}':
+    get:
+      tags:
+        - 'Business Periods'
+      summary: 'Show business period details and immutable daily closing snapshot if closed'
+      operationId: bc19c9a3c2b6471df243f9091e646155
+      parameters:
+        -
+          name: businessPeriod
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Business period details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/periods/close:
+    post:
+      tags:
+        - 'Business Periods'
+      summary: 'Close the currently open business period and generate an immutable daily closing snapshot (idempotent)'
+      operationId: 5e0a1552e7d5fa40c34f72a5136fb0fa
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Active business period closed or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'No open period, already closed, or idempotency conflict'
+      security:
+        -
+          sanctum: []
+  '/v1/periods/{businessPeriod}/close':
+    post:
+      tags:
+        - 'Business Periods'
+      summary: 'Close a specific open business period by ID and generate its immutable daily closing snapshot (idempotent)'
+      operationId: c8e9b5f93b030c64ad81084d7da540a7
+      parameters:
+        -
+          name: businessPeriod
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Business period closed or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Period already closed or idempotency conflict'
+      security:
+        -
+          sanctum: []
+  '/v1/periods/{businessPeriod}/statement':
+    get:
+      tags:
+        - 'Business Periods'
+      summary: 'Retrieve the immutable closed-day statement snapshot (verified against journal lines) or live open period statement'
+      operationId: dba2b0939e8566d5ef89dfc6c3818809
+      parameters:
+        -
+          name: businessPeriod
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: merchant_id
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Business period closing statement'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  /v1/ledger/journals:
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List immutable dual-unit journal entries scoped to authenticated shop'
+      operationId: dc19a524a597a4a1936fe18935725c76
+      parameters:
+        -
+          name: merchant_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: business_period_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: entry_type
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Journal entries list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Post a manual dual-unit balanced journal entry (rejects any 1 piaster or 1 mg imbalance, idempotent)'
+      operationId: 3baad87496a0baf137542bee72b2fc16
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - description
+                - lines
+              properties:
+                entry_number:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                description:
+                  type: string
+                  example: 'Manual dual-unit ledger adjustment'
+                  maxLength: 500
+                merchant_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                branch_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                lines:
+                  type: array
+                  items:
+                    required:
+                      - ledger_account_id
+                    properties:
+                      ledger_account_id:
+                        type: integer
+                        minimum: 1
+                      debit_piasters:
+                        type: integer
+                        minimum: 0
+                      credit_piasters:
+                        type: integer
+                        minimum: 0
+                      debit_mg:
+                        type: integer
+                        minimum: 0
+                      credit_mg:
+                        type: integer
+                        minimum: 0
+                      karat:
+                        type: integer
+                        nullable: true
+                        maximum: 24
+                        minimum: 1
+                      memo:
+                        type: string
+                        nullable: true
+                        maxLength: 255
+                    type: object
+                  minItems: 2
+              type: object
+      responses:
+        '201':
+          description: 'Journal entry posted or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Business period closed or idempotency conflict'
+        '422':
+          description: 'Unbalanced journal entry (1 mg / 1 piaster mismatch) or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/ledger/journals/{journalEntry}':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Show immutable journal entry and its lines'
+      operationId: 98e69b13bb644d33d35aad9eaad92d6d
+      parameters:
+        -
+          name: journalEntry
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Journal entry details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/ledger/journals/{journalEntry}/reverse':
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Reverse a manual journal entry in the active open period (idempotent)'
+      operationId: aea9a971981ae768cd3fc6ccd16db531
+      parameters:
+        -
+          name: journalEntry
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                reason:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Reversal journal entry posted or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Already reversed, managed by document endpoint, or period closed'
+      security:
+        -
+          sanctum: []
+  /v1/ledger/accounts:
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List shop chart of accounts with live ledger-derived debit/credit totals'
+      operationId: 31a39fd2e2ce5460cdf6bbcb578d1ae7
+      responses:
+        '200':
+          description: 'Ledger accounts list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/merchants:
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List shop merchants with live ledger-derived gold (mg) and money (piasters) balances'
+      operationId: 4f8afb2ea3c98d0cec1ba3c390dfd23d
+      responses:
+        '200':
+          description: 'Merchant list with derived balances'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Create a shop-level merchant and auto-provision its gold & money payable accounts (idempotent)'
+      operationId: 7dc89281b6030c6fad922910e2cc3354
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - code
+                - name
+              properties:
+                code:
+                  type: string
+                  example: MRC-001
+                  maxLength: 64
+                name:
+                  type: string
+                  example: 'Al-Fatah Bullion'
+                  maxLength: 150
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                email:
+                  type: string
+                  nullable: true
+                  maxLength: 191
+                address:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+                is_active:
+                  type: boolean
+                  nullable: true
+              type: object
+      responses:
+        '201':
+          description: 'Merchant created or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Duplicate merchant code or idempotency conflict'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/merchants/{merchant}':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Show merchant details, payable accounts, and live ledger-derived balances'
+      operationId: 1949af3978eef32048d839dbb6038939
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Merchant details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Update merchant profile or active status'
+      operationId: e1212d6d78674074596e0e6720625d1b
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  type: string
+                  maxLength: 150
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                email:
+                  type: string
+                  nullable: true
+                  maxLength: 191
+                address:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+                is_active:
+                  type: boolean
+              type: object
+      responses:
+        '200':
+          description: 'Merchant updated'
+        '403':
+          description: Forbidden
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/merchants/{merchant}/statement':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Generate a 100% ledger-derived merchant statement from immutable journal lines'
+      operationId: c21f481ff1d211cb5e6d39ee4f45c0b8
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: business_period_id
+          in: query
+          description: 'Optional business period ID to retrieve exact cumulative statement as of that period.'
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Ledger-derived merchant statement'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/merchants/{merchant}/payments':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List money payments recorded for a merchant'
+      operationId: 33039731d41acbd5bd17ca9159392d15
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Merchant payment list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Record a merchant payment optionally linked to a settlement and/or operating treasury (idempotent)'
+      operationId: 3416386671b4114705d0087dbbf40cde
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - amount_piasters
+              properties:
+                payment_number:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                amount_piasters:
+                  type: integer
+                  example: 15000000
+                  minimum: 1
+                settlement_id:
+                  type: integer
+                  example: 1
+                  nullable: true
+                  minimum: 1
+                treasury_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                business_period_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                payment_method:
+                  type: string
+                  example: cash
+                  nullable: true
+                  enum:
+                    - cash
+                    - card
+                    - bank_transfer
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Payment recorded or replayed'
+        '403':
+          description: 'Forbidden or unauthorized branch treasury'
+        '409':
+          description: 'Business period closed, reversed settlement, duplicate number, or idempotency conflict'
+        '422':
+          description: 'Validation error, exceeds settlement/payable balance, or insufficient treasury balance'
+      security:
+        -
+          sanctum: []
+  '/v1/payments/{merchantPayment}':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Show merchant payment details, linked settlement, treasury movement, and journal entry'
+      operationId: 7eba2ad129191e467ecafe8390b2e46f
+      parameters:
+        -
+          name: merchantPayment
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Payment details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/payments/{merchantPayment}/reverse':
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Reverse an active merchant payment in the active open period (concurrency-safe single reversal, idempotent)'
+      operationId: 298daecd88f20f3451a3d272095a4106
+      parameters:
+        -
+          name: merchantPayment
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                reason:
+                  type: string
+                  example: 'Reversing Day 1 payment on Day 2'
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Payment reversed or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Payment already reversed, period closed, or idempotency conflict'
+      security:
+        -
+          sanctum: []
+  '/v1/merchants/{merchant}/purchases':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List purchases recorded for a merchant'
+      operationId: 5b6fdcab16e445bb4aacd0eb8497c550
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Merchant purchase list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Record a gold & making-charges purchase from a merchant with atomic dual-unit journal posting (idempotent)'
+      operationId: 3cc5e3e1744b1fdb61302e7e007da156
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                purchase_number:
+                  type: string
+                  example: PUR-000001
+                  nullable: true
+                  maxLength: 64
+                karat:
+                  type: integer
+                  example: 21
+                  maximum: 24
+                  minimum: 1
+                gold_weight_mg:
+                  type: integer
+                  example: 100000
+                  minimum: 0
+                making_charges_piasters:
+                  type: integer
+                  example: 700000
+                  minimum: 0
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Purchase recorded or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Business period closed, duplicate number, or idempotency conflict'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/purchases/{merchantPurchase}':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Show merchant purchase details and posted journal entries'
+      operationId: 93e726009e2a94bfb8edfb5dd65a5e6d
+      parameters:
+        -
+          name: merchantPurchase
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Merchant purchase details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/purchases/{merchantPurchase}/reverse':
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Reverse an active merchant purchase in the current open period (idempotent)'
+      description: 'Blocked with 409 if already reversed or if gold/money payable from this purchase has already been settled, paid, or reserved for pending consignment items.'
+      operationId: 416ce2359b9a242fdd863b4f49e30b8c
+      parameters:
+        -
+          name: merchantPurchase
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                reason:
+                  type: string
+                  example: 'Reversing erroneous purchase entry'
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Purchase reversed or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Already reversed, insufficient payable balance for reversal, period closed, or idempotency conflict'
+      security:
+        -
+          sanctum: []
+  '/v1/merchants/{merchant}/settlements':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'List gold-to-money settlements for a merchant'
+      operationId: dbb4ad7e0d59c14eb54a78d9f86c8f8d
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Merchant settlements list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Convert merchant gold payable (mg) into money payable (piasters) using exact HALF_UP rounding, optionally settling sold consignment items (idempotent)'
+      operationId: 625b292a41a33b9840021d4c5bbf1460
+      parameters:
+        -
+          name: merchant
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - rate_piasters_per_gram
+              properties:
+                settlement_number:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                karat:
+                  type: integer
+                  example: 21
+                  maximum: 24
+                  minimum: 1
+                weight_mg:
+                  type: integer
+                  example: 37125
+                  minimum: 1
+                rate_piasters_per_gram:
+                  type: integer
+                  example: 420004
+                  minimum: 1
+                gold_item_ids:
+                  description: 'Optional sold consignment gold item IDs to transition from pending_settlement to settled.'
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Settlement created or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Business period closed, consignment item already settled, or idempotency conflict'
+        '422':
+          description: 'Validation error or insufficient merchant gold payable balance'
+      security:
+        -
+          sanctum: []
+  '/v1/settlements/{merchantSettlement}':
+    get:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Show merchant settlement details, journal entries, and linked payments'
+      operationId: 9f2696bd232c90839400eeeb8f51fc73
+      parameters:
+        -
+          name: merchantSettlement
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Settlement details'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Not found'
+      security:
+        -
+          sanctum: []
+  '/v1/settlements/{merchantSettlement}/reverse':
+    post:
+      tags:
+        - 'Merchant Ledger'
+      summary: 'Reverse a merchant settlement in the active open period using exact original weight & piasters (idempotent)'
+      description: 'Blocked with 409 SETTLEMENT_HAS_ACTIVE_PAYMENTS if any active linked payment exists. Exact historical amounts are copied regardless of market gold price changes.'
+      operationId: cd07659de08044c27548fe19b3548af9
+      parameters:
+        -
+          name: merchantSettlement
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                reason:
+                  type: string
+                  example: 'Reversing Day 1 settlement on Day 2'
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '200':
+          description: 'Settlement reversed or replayed'
+        '403':
+          description: Forbidden
+        '409':
+          description: 'Settlement has active payments, already reversed, period closed, or idempotency conflict'
+      security:
+        -
+          sanctum: []
+  /v1/receipts/deliveries:
+    get:
+      tags:
+        - 'Offline Sync - Receipt Outbox'
+      summary: 'List transactional receipt delivery outbox jobs scoped to authenticated shop and authorized branches'
+      operationId: 87f4773785a75508280fcc85ec81427c
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - sending
+              - delivered
+              - failed_permanent
+        -
+          name: invoice_id
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Receipt delivery outbox list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  '/v1/receipts/deliveries/{receiptDelivery}':
+    get:
+      tags:
+        - 'Offline Sync - Receipt Outbox'
+      summary: 'Show receipt outbox delivery details, attempt count, and external receipt reference'
+      operationId: 721f8cefe7be0c2edfce241005285a9e
+      parameters:
+        -
+          name: receiptDelivery
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Receipt delivery details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Receipt delivery not found'
+      security:
+        -
+          sanctum: []
+  '/v1/receipts/deliveries/{receiptDelivery}/retry':
+    post:
+      tags:
+        - 'Offline Sync - Receipt Outbox'
+      summary: 'Manually re-queue a failed or delayed receipt delivery reusing its exact original idempotency key (receipts.retry required)'
+      operationId: 87e38de8347d4426bc183d7d2d04c9e7
+      parameters:
+        -
+          name: receiptDelivery
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Receipt delivery re-queued'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (requires receipts.retry)'
+        '404':
+          description: 'Receipt delivery not found'
+        '409':
+          description: 'Already delivered or actively in progress under valid lease'
+      security:
+        -
+          sanctum: []
+  /v1/recovery/runs:
+    get:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'List disaster recovery runs scoped strictly to the authenticated shop'
+      operationId: 5b0b826be8498b976d3d34e680551a3d
+      parameters:
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: verdict
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - pending
+              - matched
+              - discrepancies_detected
+              - unverifiable
+      responses:
+        '200':
+          description: 'Recovery runs list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Initiate a checkpointed cross-source disaster recovery run for the authenticated shop (Shop Owner with recovery.execute & shop-wide scope)'
+      operationId: 08a9fbd19dc2a0b73509b3d8c1c76fc6
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                backup_snapshot_id:
+                  type: string
+                  nullable: true
+                  maxLength: 128
+                run_key:
+                  type: string
+                  nullable: true
+                  maxLength: 128
+              type: object
+      responses:
+        '201':
+          description: 'Recovery run executed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (requires recovery.execute + shop-wide scope)'
+        '409':
+          description: 'Another recovery run is already actively executing for this shop'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/recovery/runs/{recoveryRun}':
+    get:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Inspect details, checkpoint steps, and permitted discrepancies for a recovery run in the authenticated shop'
+      operationId: 648180c33f08bd9dc3b6b8f4bf154ca2
+      parameters:
+        -
+          name: recoveryRun
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Recovery run details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden or cross-tenant denied'
+        '404':
+          description: 'Recovery run not found'
+      security:
+        -
+          sanctum: []
+  '/v1/recovery/runs/{recoveryRun}/resume':
+    post:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Resume a failed, discrepancy-stopped, or expired-lease recovery run from its last committed checkpoint (Shop Owner only)'
+      operationId: 03d8ac48393c87c052b18dce5dc36cdd
+      parameters:
+        -
+          name: recoveryRun
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Recovery run resumed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden or cross-tenant denied'
+        '404':
+          description: 'Recovery run not found'
+        '409':
+          description: 'Recovery run is currently actively leased'
+        '422':
+          description: 'Recovery run type cannot be resumed through cross-source recovery'
+      security:
+        -
+          sanctum: []
+  /v1/recovery/reconcile:
+    post:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Run 3-way cross-source reconciliation report (missing, duplicated, conflicting, unverifiable) for the authenticated shop (Owner & Accountant)'
+      operationId: 8fdf993d51b5c15b46dc171e58f398a6
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                recovery_run_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+              type: object
+      responses:
+        '200':
+          description: '3-way reconciliation report'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (requires recovery.reconcile)'
+        '404':
+          description: 'Recovery run not found in authenticated shop'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  /v1/recovery/discrepancies:
+    get:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'List recovery discrepancies scoped strictly to authenticated shop and authorized branches'
+      operationId: 727208f4b793ea902f8842f1c69851ad
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - missing
+              - duplicated
+              - conflicting
+              - unverifiable
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - manual_review_required
+              - reviewed_acknowledged
+              - resolved
+        -
+          name: recovery_run_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: operation_number
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Discrepancies list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  '/v1/recovery/discrepancies/{recoveryDiscrepancy}':
+    get:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Show recovery discrepancy details and immutable manual review history'
+      operationId: 70fd7098c4b5294b87dc25497868ad7b
+      parameters:
+        -
+          name: recoveryDiscrepancy
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Recovery discrepancy details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden, cross-branch, or cross-tenant denied'
+        '404':
+          description: 'Recovery discrepancy not found'
+      security:
+        -
+          sanctum: []
+  '/v1/recovery/discrepancies/{recoveryDiscrepancy}/review':
+    post:
+      tags:
+        - 'Disaster Recovery - Tenant'
+      summary: 'Record auditable manual review status transition and investigation notes without fabricating financial records (DR-Q5, Shop Owner only)'
+      operationId: ea402f1f5f44e8ab8a014d3dafd993c6
+      parameters:
+        -
+          name: recoveryDiscrepancy
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - new_status
+                - reason
+              properties:
+                new_status:
+                  type: string
+                  enum:
+                    - reviewed_acknowledged
+                    - resolved
+                reason:
+                  type: string
+                  maxLength: 500
+                  minLength: 3
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 2000
+              type: object
+      responses:
+        '200':
+          description: 'Discrepancy review recorded'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (requires recovery.review-discrepancies + shop/branch access)'
+        '404':
+          description: 'Recovery discrepancy not found'
+        '409':
+          description: 'Invalid status transition'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  /v1/sales:
+    get:
+      tags:
+        - Sales
+      summary: 'List sales invoices scoped to authenticated tenant and authorized branches'
+      operationId: 753ba49f8c984299e7d56a254e18e1e5
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Optional branch filter for branched-shop users with all-branch access.'
+          required: false
+          schema:
+            type: integer
+        -
+          name: invoice_number
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        -
+          name: operation_number
+          in: query
+          description: 'Optional tenant-scoped cashier operation number filter (normalized to uppercase).'
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        -
+          name: payment_method
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - cash
+              - card
+              - bank_transfer
+      responses:
+        '200':
+          description: 'Sales invoice list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - Sales
+      summary: 'Create a single-transaction multi-item gold sale invoice (idempotent)'
+      description: 'Resolves shop_id and operating branch_id strictly from the authenticated employee context. Canonicalizes item order so [P1, P2] and [P2, P1] produce the exact same idempotency request hash.'
+      operationId: f3592e3f630285c79036baa5526d742d
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Client-generated idempotency key scoped per shop and operation.'
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole active branch; rejected for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              properties:
+                item_codes:
+                  description: 'Distinct business item codes to sell (mutually exclusive with item_ids). Order-insensitive for idempotency hashing.'
+                  type: array
+                  items:
+                    type: string
+                    maxLength: 64
+                  example:
+                    - P1
+                    - P2
+                  minItems: 1
+                item_ids:
+                  description: 'Distinct gold item IDs to sell (mutually exclusive with item_codes). Order-insensitive for idempotency hashing.'
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 1
+                  example:
+                    - 1
+                    - 2
+                  minItems: 1
+                payment_method:
+                  type: string
+                  example: cash
+                  nullable: true
+                  enum:
+                    - cash
+                    - card
+                    - bank_transfer
+                invoice_number:
+                  description: 'Optional tenant-scoped invoice number (auto-generated as INV-000001 when omitted).'
+                  type: string
+                  pattern: '^[A-Z0-9_-]+$'
+                  example: INV-000001
+                  nullable: true
+                  maxLength: 64
+                operation_number:
+                  description: 'Optional tenant-scoped cashier operation number for disaster recovery reconciliation (defaults to invoice_number when omitted; unique per shop).'
+                  type: string
+                  pattern: '^[A-Z0-9_-]+$'
+                  example: OP-500
+                  nullable: true
+                  maxLength: 64
+                customer_name:
+                  type: string
+                  example: 'Hassan Mohamed'
+                  nullable: true
+                  maxLength: 150
+                customer_phone:
+                  type: string
+                  example: '+201012345678'
+                  nullable: true
+                  maxLength: 32
+                notes:
+                  type: string
+                  nullable: true
+                  maxLength: 500
+              type: object
+      responses:
+        '201':
+          description: 'Sale invoice created or replayed (see X-Idempotency-Replayed response header)'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden or invalid operating branch'
+        '409':
+          description: 'Idempotency conflict (different canonical payload for same key), duplicate invoice_number, or duplicate operation_number (OPERATION_NUMBER_ALREADY_EXISTS)'
+        '422':
+          description: 'Validation error, missing Idempotency-Key/branch context, item not found, unpriced item, pending_approval/in_transit/sold item, or inactive treasury'
+      security:
+        -
+          sanctum: []
+  '/v1/sales/{invoice}':
+    get:
+      tags:
+        - Sales
+      summary: 'Show sales invoice details including line items and treasury movement'
+      operationId: 83f69007a5fb9d5b7f765f56464fd840
+      parameters:
+        -
+          name: invoice
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Sales invoice details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (cross-tenant or unauthorized branch)'
+        '404':
+          description: 'Invoice not found'
+      security:
+        -
+          sanctum: []
+  /v1/treasuries:
+    get:
+      tags:
+        - 'Sales - Treasury'
+      summary: 'List operating treasuries for the authenticated shop and authorized branches'
+      operationId: 3487be32195c00f649963d16c47617cc
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Treasury list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/treasuries/movements:
+    get:
+      tags:
+        - 'Sales - Treasury'
+      summary: 'List immutable treasury movements scoped to authenticated shop and authorized branches'
+      operationId: 2a8c33e90bc15358b5d8632124234698
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: treasury_id
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Treasury movement ledger'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/shops/audit-logs:
+    get:
+      tags:
+        - 'Tenant - Audit'
+      summary: 'List immutable audit logs for current shop (filtered by authorized branches when restricted)'
+      operationId: ff113c1a23d530207b6c1334dcbc5c65
+      responses:
+        '200':
+          description: 'Paginated audit logs'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+  /v1/shops/branches:
+    get:
+      tags:
+        - 'Tenant - Branches'
+      summary: 'List authorized branches for current shop'
+      operationId: 63c3128c1180522f48388267f5f96ec8
+      responses:
+        '200':
+          description: 'Branch list'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Tenant - Branches'
+      summary: 'Create a new branch inside current shop (only if has_branches = true)'
+      operationId: a04d5f47ceb3740692f39c43cea72424
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - code
+                - name
+              properties:
+                code:
+                  type: string
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 150
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                address:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                is_main:
+                  type: boolean
+                is_active:
+                  type: boolean
+              type: object
+      responses:
+        '201':
+          description: 'Branch created'
+        '403':
+          description: Forbidden
+        '422':
+          description: 'Shop does not support branches or validation failed'
+      security:
+        -
+          sanctum: []
+  '/v1/shops/branches/{branch}':
+    get:
+      tags:
+        - 'Tenant - Branches'
+      summary: 'Get branch details within current shop'
+      operationId: a6fc9e001a3622f4cd0ff3c4e7a9997b
+      parameters:
+        -
+          name: branch
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Branch details'
+        '403':
+          description: 'Cross-tenant or unauthorized branch'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Tenant - Branches'
+      summary: 'Update branch within current shop'
+      operationId: c27d2a1a9337d51b338131aa57adf3af
+      parameters:
+        -
+          name: branch
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                code:
+                  type: string
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 150
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                address:
+                  type: string
+                  nullable: true
+                  maxLength: 255
+                is_main:
+                  type: boolean
+                is_active:
+                  type: boolean
+              type: object
+      responses:
+        '200':
+          description: 'Branch updated'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Branch not found'
+        '422':
+          description: 'Validation failed'
+      security:
+        -
+          sanctum: []
+  /v1/shops/current:
+    get:
+      tags:
+        - 'Tenant - Shop'
+      summary: "Get authenticated employee's current shop details"
+      operationId: f53c1ea434aae37390ff69de0514ad0c
+      responses:
+        '200':
+          description: 'Current shop details'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Tenant - Shop'
+      summary: "Update authenticated employee's current shop details and settings"
+      operationId: d62592f3ad294d17806d85f1c460d73b
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  type: string
+                  maxLength: 150
+                has_branches:
+                  type: boolean
+                currency_code:
+                  type: string
+                  maxLength: 3
+                  minLength: 3
+                timezone:
+                  type: string
+                  maxLength: 64
+                settings:
+                  properties:
+                    default_karat:
+                      type: integer
+                      maximum: 24
+                      minimum: 14
+                    allowed_wastage_mg:
+                      type: integer
+                      minimum: 0
+                    wastage_limit_mode:
+                      type: string
+                      enum:
+                        - fixed_mg
+                        - per_gram_mg
+                    require_owner_approval_above_wastage:
+                      type: boolean
+                    allow_sale_on_closed_day:
+                      type: boolean
+                    auto_open_next_period_on_close:
+                      type: boolean
+                    receipt_delivery_enabled:
+                      type: boolean
+                    extra_settings:
+                      type: object
+                      nullable: true
+                  type: object
+              type: object
+      responses:
+        '200':
+          description: 'Shop updated'
+        '403':
+          description: Forbidden
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  /v1/shops/current/transfer-ownership:
+    post:
+      tags:
+        - 'Tenant - Shop'
+      summary: 'Transfer ownership of current shop to another employee in the same shop'
+      operationId: 71b1f19008b06ae7383afe6494b9d8bc
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - owner_user_id
+              properties:
+                owner_user_id:
+                  type: integer
+                  minimum: 1
+              type: object
+      responses:
+        '200':
+          description: 'Ownership transferred'
+        '403':
+          description: 'Unauthorized or cross-tenant target user'
+        '422':
+          description: 'Inactive target user or validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/shops/{shop}':
+    get:
+      tags:
+        - 'Tenant - Shop'
+      summary: "Get shop by ID (strictly restricted to authenticated user's shop)"
+      operationId: 77a665f2ebd6c6812f50317a194ea71f
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Shop details'
+        '403':
+          description: 'Cross-tenant access denied'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Tenant - Shop'
+      summary: "Update shop by ID (strictly restricted to authenticated user's shop)"
+      operationId: 2a97afc1547822257802244a68f5bf40
+      parameters:
+        -
+          name: shop
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  type: string
+                  maxLength: 150
+                has_branches:
+                  type: boolean
+                currency_code:
+                  type: string
+                  maxLength: 3
+                  minLength: 3
+                timezone:
+                  type: string
+                  maxLength: 64
+                settings:
+                  properties:
+                    default_karat:
+                      type: integer
+                      maximum: 24
+                      minimum: 14
+                    allowed_wastage_mg:
+                      type: integer
+                      minimum: 0
+                    wastage_limit_mode:
+                      type: string
+                      enum:
+                        - fixed_mg
+                        - per_gram_mg
+                    require_owner_approval_above_wastage:
+                      type: boolean
+                    allow_sale_on_closed_day:
+                      type: boolean
+                    auto_open_next_period_on_close:
+                      type: boolean
+                    receipt_delivery_enabled:
+                      type: boolean
+                    extra_settings:
+                      type: object
+                      nullable: true
+                  type: object
+              type: object
+      responses:
+        '200':
+          description: 'Shop updated'
+        '403':
+          description: 'Cross-tenant access denied'
+        '404':
+          description: 'Shop not found'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  /v1/shops/operating-context:
+    get:
+      tags:
+        - 'Tenant - Shop'
+      summary: 'Inspect resolved OperatingContext (shop + optional branch)'
+      operationId: bd9c1b0964b16b6035fe7ae1eeb4f795
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Operating context details'
+        '403':
+          description: 'Unauthorized branch or missing tenant context'
+      security:
+        -
+          sanctum: []
+  /v1/shops/branch-context:
+    get:
+      tags:
+        - 'Tenant - Shop'
+      summary: 'Inspect branch-required OperatingContext (enforces branch selection for Type A shops; allows branchless Type B)'
+      operationId: 1ad8183f556bacf214276f5014c18223
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Resolved operating branch context'
+        '403':
+          description: 'Unauthorized branch or missing tenant context'
+        '422':
+          description: 'Branch selection required or not supported'
+      security:
+        -
+          sanctum: []
+  /v1/shops/users:
+    get:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'List employees belonging to current shop'
+      operationId: 690455e52dabd7aa6b62ca4bbfde5f48
+      responses:
+        '200':
+          description: 'Paginated employees'
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'Create employee inside current shop with roles and optional branch assignments'
+      operationId: 34e4f8eca3cb88c58f2be3c634d99504
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - name
+                - email
+                - password
+                - roles
+              properties:
+                employee_code:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 255
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                password:
+                  type: string
+                  minLength: 8
+                is_active:
+                  type: boolean
+                all_branches_access:
+                  type: boolean
+                roles:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                branches:
+                  type: array
+                  items:
+                    required:
+                      - branch_id
+                    properties:
+                      branch_id:
+                        type: integer
+                      is_default:
+                        type: boolean
+                      is_active:
+                        type: boolean
+                    type: object
+              type: object
+      responses:
+        '201':
+          description: 'Employee created'
+        '403':
+          description: Forbidden
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/shops/users/{user}':
+    get:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'Show employee inside current shop'
+      operationId: feb47645357fcd1f7b26d93e2ae86c45
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Employee details'
+        '403':
+          description: 'Cross-tenant access denied'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'Update employee inside current shop'
+      operationId: 4aa86b33fdb64ef130d109d65b360b8d
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                employee_code:
+                  type: string
+                  nullable: true
+                  maxLength: 64
+                name:
+                  type: string
+                  maxLength: 255
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 32
+                password:
+                  type: string
+                  minLength: 8
+                is_active:
+                  type: boolean
+                all_branches_access:
+                  type: boolean
+              type: object
+      responses:
+        '200':
+          description: 'Employee updated'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Employee not found'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/shops/users/{user}/branches':
+    put:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'Assign authorized branches to an employee within the same shop'
+      operationId: 7cbfbf1f762f1ffdb86edc8c7d87895e
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - branches
+              properties:
+                branches:
+                  type: array
+                  items:
+                    required:
+                      - branch_id
+                    properties:
+                      branch_id:
+                        type: integer
+                      is_default:
+                        type: boolean
+                      is_active:
+                        type: boolean
+                    type: object
+              type: object
+      responses:
+        '200':
+          description: 'Branch assignments updated'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Employee not found'
+        '422':
+          description: 'Invalid branch assignment or branchless shop'
+      security:
+        -
+          sanctum: []
+  '/v1/shops/users/{user}/roles':
+    put:
+      tags:
+        - 'Tenant - Employees'
+      summary: 'Assign tenant roles to an employee within the same shop'
+      operationId: 4c25aa1a288050cf3b7d1313d00518f2
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - roles
+              properties:
+                roles:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+              type: object
+      responses:
+        '200':
+          description: 'Roles updated'
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Employee not found'
+        '422':
+          description: 'Invalid role'
+      security:
+        -
+          sanctum: []
+  /v1/sync/devices:
+    get:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'List registered offline POS devices scoped to authenticated shop and authorized branches'
+      operationId: fff5113fc2b551e28ab02b39fecc760d
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: device_code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        -
+          name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: 'POS devices list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'Register an offline POS device (Owner/Manager sync.devices.manage required)'
+      operationId: 5cac7d27199fa57a685ef03712822edc
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          description: 'Required for branched-shop users without a default or sole branch; rejected for branchless shops.'
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - device_code
+                - name
+              properties:
+                device_code:
+                  type: string
+                  example: POS-A
+                  maxLength: 64
+                name:
+                  type: string
+                  example: 'Branch 1 Counter A'
+                  maxLength: 150
+              type: object
+      responses:
+        '201':
+          description: 'POS device registered'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden (requires sync.devices.manage and branch authorization)'
+        '409':
+          description: 'Duplicate device_code within shop'
+        '422':
+          description: 'Validation error or missing branch context'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/devices/{posDevice}':
+    get:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'Show POS device details, sequence cursor, and queued operation counts'
+      operationId: f2e1c698faaee6e0f2ccb436b6e29087
+      parameters:
+        -
+          name: posDevice
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'POS device details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'POS device not found'
+      security:
+        -
+          sanctum: []
+    patch:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'Update POS device display name (shop and branch binding remain immutable)'
+      operationId: 5bae04ca24379e49de1b59e615208736
+      parameters:
+        -
+          name: posDevice
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  example: 'Branch 1 Main Counter A'
+                  maxLength: 150
+              type: object
+      responses:
+        '200':
+          description: 'POS device updated'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'POS device not found'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/devices/{posDevice}/revoke':
+    post:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'Revoke/suspend an active POS device with mandatory auditable reason'
+      operationId: 4386c0ae5ebdd4a2fdae9bb921cbb7f3
+      parameters:
+        -
+          name: posDevice
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  example: 'Tablet lost at Branch 1 front desk.'
+                  maxLength: 500
+                  minLength: 3
+              type: object
+      responses:
+        '200':
+          description: 'POS device revoked'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'POS device not found'
+        '409':
+          description: 'POS device already revoked'
+        '422':
+          description: 'Validation error'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/devices/{posDevice}/activate':
+    post:
+      tags:
+        - 'Offline Sync - Devices'
+      summary: 'Reactivate a revoked POS device so queued operations resume draining'
+      operationId: 599d72d7c159d31d7a67d594af2e01fa
+      parameters:
+        -
+          name: posDevice
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'POS device reactivated'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'POS device not found'
+        '409':
+          description: 'POS device already active'
+      security:
+        -
+          sanctum: []
+  /v1/sync/operations:
+    get:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'List offline sync operations scoped to authenticated shop and authorized branches (sync.view, period.close, or treasury.manage)'
+      operationId: dad4d6eb24e27cd22bfc9f5f01ce084a
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+        -
+          name: device_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: device_code
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+        -
+          name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - waiting
+              - processing
+              - succeeded
+              - rejected
+              - retry_wait
+              - awaiting_resolution
+        -
+          name: resolution_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - closed_period
+              - treasury_retired
+        -
+          name: sequence_number
+          in: query
+          required: false
+          schema:
+            type: integer
+        -
+          name: intended_business_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: 'Sync operations list'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+      security:
+        -
+          sanctum: []
+    post:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'Submit a single sequenced offline POS sale operation (idempotent per device sequence)'
+      description: 'Persists operation durably before bounded inline drain. Mandatory ISO-8601 client_created_at with timezone is validated and preserved on invoices.sold_at. Identical (device, sequence, payload) replays return original outcome; altered payload returns 409 SYNC_SEQUENCE_CONFLICT.'
+      operationId: 8b1f1142434c05315b2959e230049a00
+      parameters:
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - sequence_number
+                - client_created_at
+                - payload
+              properties:
+                device_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                device_code:
+                  type: string
+                  example: POS-A
+                  nullable: true
+                  maxLength: 64
+                sequence_number:
+                  type: integer
+                  example: 1
+                  minimum: 1
+                operation_type:
+                  type: string
+                  example: sale
+                  nullable: true
+                  enum:
+                    - sale
+                client_operation_id:
+                  type: string
+                  example: offline-op-a-001
+                  nullable: true
+                  maxLength: 128
+                client_created_at:
+                  type: string
+                  format: date-time
+                  example: '2026-12-07T16:15:00+02:00'
+                payload:
+                  properties:
+                    item_codes:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - P1
+                    item_ids:
+                      type: array
+                      items:
+                        type: integer
+                    payment_method:
+                      type: string
+                      example: cash
+                      nullable: true
+                      enum:
+                        - cash
+                        - card
+                        - bank_transfer
+                    invoice_number:
+                      type: string
+                      pattern: '^[A-Z0-9_-]+$'
+                      nullable: true
+                      maxLength: 64
+                    operation_number:
+                      description: 'Optional tenant-scoped cashier operation number (defaults to invoice_number when omitted; unique per shop).'
+                      type: string
+                      pattern: '^[A-Z0-9_-]+$'
+                      example: OP-500
+                      nullable: true
+                      maxLength: 64
+                    customer_name:
+                      type: string
+                      nullable: true
+                      maxLength: 150
+                    customer_phone:
+                      type: string
+                      nullable: true
+                      maxLength: 32
+                    notes:
+                      type: string
+                      nullable: true
+                      maxLength: 500
+                  type: object
+              type: object
+      responses:
+        '200':
+          description: 'Operation processed or replayed (see X-Sync-Replayed header)'
+        '202':
+          description: 'Operation durably queued (waiting, retry_wait, or awaiting_resolution)'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden, revoked device, or device branch mismatch'
+        '404':
+          description: 'POS device not found'
+        '409':
+          description: 'SYNC_SEQUENCE_CONFLICT (different payload for existing sequence)'
+        '422':
+          description: 'Validation error or SYNC_CLIENT_TIMESTAMP_IN_FUTURE'
+      security:
+        -
+          sanctum: []
+  /v1/sync/batches:
+    post:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'Submit a batch of sequenced offline POS sale operations with partial-failure isolation and two-tier idempotency'
+      operationId: 56979184e032c66223c09b7a66871a59
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional batch-level idempotency key; returns 409 IDEMPOTENCY_CONFLICT if reused with altered operations.'
+          required: false
+          schema:
+            type: string
+            maxLength: 128
+        -
+          name: X-Branch-Id
+          in: header
+          required: false
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - operations
+              properties:
+                device_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                device_code:
+                  type: string
+                  example: POS-A
+                  nullable: true
+                  maxLength: 64
+                operations:
+                  type: array
+                  items:
+                    required:
+                      - sequence_number
+                      - client_created_at
+                      - payload
+                    properties:
+                      sequence_number:
+                        type: integer
+                        minimum: 1
+                      operation_type:
+                        type: string
+                        nullable: true
+                        enum:
+                          - sale
+                      client_operation_id:
+                        type: string
+                        nullable: true
+                        maxLength: 128
+                      client_created_at:
+                        type: string
+                        format: date-time
+                      payload:
+                        properties:
+                          item_codes:
+                            type: array
+                            items:
+                              type: string
+                              maxLength: 64
+                            example:
+                              - P1
+                          item_ids:
+                            type: array
+                            items:
+                              type: integer
+                              minimum: 1
+                          payment_method:
+                            type: string
+                            example: cash
+                            nullable: true
+                            enum:
+                              - cash
+                              - card
+                              - bank_transfer
+                          invoice_number:
+                            type: string
+                            pattern: '^[A-Z0-9_-]+$'
+                            nullable: true
+                            maxLength: 64
+                          operation_number:
+                            description: 'Optional tenant-scoped cashier operation number (defaults to invoice_number when omitted; unique per shop).'
+                            type: string
+                            pattern: '^[A-Z0-9_-]+$'
+                            example: OP-500
+                            nullable: true
+                            maxLength: 64
+                          customer_name:
+                            type: string
+                            nullable: true
+                            maxLength: 150
+                          customer_phone:
+                            type: string
+                            nullable: true
+                            maxLength: 32
+                          notes:
+                            type: string
+                            nullable: true
+                            maxLength: 500
+                        type: object
+                    type: object
+                  maxItems: 100
+                  minItems: 1
+              type: object
+      responses:
+        '200':
+          description: 'Batch processed with independent per-operation outcomes'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden, revoked device, or device branch mismatch'
+        '404':
+          description: 'POS device not found'
+        '409':
+          description: 'IDEMPOTENCY_CONFLICT (batch key reused with altered operations) or IDEMPOTENCY_IN_PROGRESS (concurrent in-flight batch with same key)'
+        '422':
+          description: 'Validation error or SYNC_CLIENT_TIMESTAMP_IN_FUTURE'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/operations/{syncOperation}':
+    get:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'Show single sync operation details including period/treasury provenance and linked invoice (sync.view, period.close, or treasury.manage)'
+      operationId: 654c20323b56aad61e82368c6279f18c
+      parameters:
+        -
+          name: syncOperation
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 'Sync operation details'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Sync operation not found'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/operations/{syncOperation}/resolve-period':
+    post:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'Explicitly resolve a closed-period sync hold (Owner/Accountant period.close required)'
+      operationId: 323145ca3907520b32feb85cab5c94e2
+      parameters:
+        -
+          name: syncOperation
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - action
+                - reason
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - post_to_current_open_period
+                    - reject
+                reason:
+                  type: string
+                  maxLength: 500
+                  minLength: 3
+              type: object
+      responses:
+        '200':
+          description: 'Closed-period hold resolved or replayed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: 'Sync operation not found'
+        '409':
+          description: 'Not awaiting resolution, resolution type mismatch, retired treasury, or idempotency conflict'
+        '422':
+          description: 'Validation error or no open business period'
+      security:
+        -
+          sanctum: []
+  '/v1/sync/operations/{syncOperation}/resolve-treasury':
+    post:
+      tags:
+        - 'Offline Sync - Operations'
+      summary: 'Explicitly resolve a retired/soft-deleted treasury sync hold (Owner/Accountant treasury.manage required)'
+      operationId: 52a9cc743f1d0c706429b9acc56a8f65
+      parameters:
+        -
+          name: syncOperation
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              required:
+                - action
+                - reason
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - post_with_treasury
+                    - reject
+                target_treasury_id:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                reason:
+                  type: string
+                  maxLength: 500
+                  minLength: 3
+              type: object
+      responses:
+        '200':
+          description: 'Retired-treasury hold resolved or replayed'
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden or central treasury access required'
+        '404':
+          description: 'Sync operation not found'
+        '409':
+          description: 'Not awaiting resolution, resolution type mismatch, closed period conflict, or idempotency conflict'
+        '422':
+          description: 'Validation error, target treasury unavailable, or cross-branch treasury prohibited'
+      security:
+        -
+          sanctum: []
+components:
+  securitySchemes:
+    sanctum:
+      type: http
+      description: 'Paste your Sanctum Bearer token here (Authorization: Bearer <token>)'
+      bearerFormat: 'Sanctum Token'
+      scheme: bearer
+tags:
+  -
+    name: 'Platform Admin - Disaster Recovery'
+    description: 'Platform Admin - Disaster Recovery'
+  -
+    name: 'Platform Admin - Shops'
+    description: 'Platform Admin - Shops'
+  -
+    name: Authentication
+    description: Authentication
+  -
+    name: 'Inventory - Transfers'
+    description: 'Inventory - Transfers'
+  -
+    name: 'Inventory - Consignment'
+    description: 'Inventory - Consignment'
+  -
+    name: 'Inventory - Items'
+    description: 'Inventory - Items'
+  -
+    name: 'Inventory - Reporting'
+    description: 'Inventory - Reporting'
+  -
+    name: 'Inventory - Scrap'
+    description: 'Inventory - Scrap'
+  -
+    name: 'Inventory - Workshop'
+    description: 'Inventory - Workshop'
+  -
+    name: 'Business Periods'
+    description: 'Business Periods'
+  -
+    name: 'Merchant Ledger'
+    description: 'Merchant Ledger'
+  -
+    name: 'Offline Sync - Receipt Outbox'
+    description: 'Offline Sync - Receipt Outbox'
+  -
+    name: 'Disaster Recovery - Tenant'
+    description: 'Disaster Recovery - Tenant'
+  -
+    name: Sales
+    description: Sales
+  -
+    name: 'Sales - Treasury'
+    description: 'Sales - Treasury'
+  -
+    name: 'Tenant - Audit'
+    description: 'Tenant - Audit'
+  -
+    name: 'Tenant - Branches'
+    description: 'Tenant - Branches'
+  -
+    name: 'Tenant - Shop'
+    description: 'Tenant - Shop'
+  -
+    name: 'Tenant - Employees'
+    description: 'Tenant - Employees'
+  -
+    name: 'Offline Sync - Devices'
+    description: 'Offline Sync - Devices'
+  -
+    name: 'Offline Sync - Operations'
+    description: 'Offline Sync - Operations'
